@@ -571,6 +571,26 @@ class Product < ApplicationRecord
 end
 ```
 
+For asynchronous bulk jobs, define `search_import_batches` to control how records are loaded and prepared within each job. The hook receives the relation restricted to the job's records and replaces the automatic `search_import` scope. Each batch is indexed before the next yield.
+
+```ruby
+class Product < ApplicationRecord
+  scope :search_import, -> { includes(:department) }
+
+  def self.search_import_batches(relation, method_name:)
+    if method_name.to_s == "search_prices"
+      relation.includes(:prices).find_in_batches(batch_size: 250) do |products|
+        yield products
+      end
+    else
+      yield relation.search_import
+    end
+  end
+end
+```
+
+For full reindexes, `method_name` is `nil`. If a batch fails, a retry runs the entire job again.
+
 By default, all records are indexed. To control which records are indexed, use the `should_index?` method.
 
 ```ruby
